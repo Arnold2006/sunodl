@@ -1,6 +1,6 @@
 {
   "name": "sunodl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Save Suno songs, cover art and lyrics to your computer.",
   "author": "SunoDL",
   "main": "src/main.js",
@@ -39,7 +39,8 @@
     },
     "portable": {
       "artifactName": "SunoDL.exe",
-      "requestExecutionLevel": "user"
+      "requestExecutionLevel": "user",
+      "splashImage": "assets/splash.bmp"
     },
     "electronVersion": "45.7.0"
   },

@@ -7,7 +7,7 @@ No Suno account and no login are needed.
 ## Use it
 
 1. Copy `SunoDL.exe` anywhere you like — a folder, a USB stick, the desktop.
-2. Double-click it. First start takes a few seconds: the file unpacks itself to a temp folder.
+2. Double-click it. A small window with the icon and "Loading..." shows while the file unpacks itself to a temp folder — on a slow disk this can take half a minute. Then the app window opens.
 3. Paste a link. These forms work:
    - `https://suno.com/song/<id>`
    - `https://suno.com/s/<code>` (the Share button link)
@@ -54,6 +54,10 @@ The script `tools/build-portable.sh` does three steps:
 3. `electron-builder --win portable --prepackaged dist\win-unpacked` wraps that folder into the one file.
 
 Signing and exe metadata editing stay off (`"signAndEditExecutable": false`). Without that setting, electron-builder fails on this computer, because it must create symbolic links and that needs admin rights. rcedit does the icon and name work instead.
+
+## Start splash
+
+`assets/splash.bmp` is shown by the portable launcher while it unpacks. It is a plain 24-bit BMP, because the NSIS background plugin only accepts that. `tools/check-splash.ps1` reports when the splash window and the app window appear.
 
 ## App icon
 
