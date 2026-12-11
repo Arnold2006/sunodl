@@ -1,0 +1,106 @@
+# SunoDL
+
+A small Windows app. Paste a Suno link, and it saves the song as an MP3 on your computer, with the cover art inside the file.
+
+No Suno account and no login are needed.
+
+## Use it
+
+1. Copy `SunoDL.exe` anywhere you like — a folder, a USB stick, the desktop.
+2. Double-click it. First start takes a few seconds: the file unpacks itself to a temp folder.
+3. Paste a link. These forms work:
+   - `https://suno.com/song/<id>`
+   - `https://suno.com/s/<code>` (the Share button link)
+   - a bare song ID
+4. Press **Download**. Wait for the bar.
+
+The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
+
+Files go to `Downloads\SunoDL`:
+
+- `<Title> [<id>].mp3` — the audio, 192 kbps, with the cover art inside
+
+The M4A, JPG and TXT files are working files. They are deleted once the MP3 is ready.
+
+If the song is already saved as an MP3, the app says so and does not download it again.
+
+## Format
+
+Every song is saved as **MP3, 192 kbps**, made by the ffmpeg copy inside the app. The cover art sits inside the file, so players show it. Title and artist are set too.
+
+The app saves the M4A from Suno first, then converts it. When the conversion works, the M4A, the JPG and the TXT are deleted, because the cover art is now inside the MP3. **If the conversion fails, the M4A stays** and the app says why.
+
+## Notes
+
+- One song at a time. Playlists are not supported.
+- Public and unlisted songs work. Nothing needs your password or token.
+- Suno can change how it serves files. If it does, the app shows Suno's error.
+
+## Build the single .exe
+
+The app in `src/` is packed into one portable file:
+
+```sh
+bun install
+bun run build:portable
+```
+
+The result is `dist\SunoDL.exe`. It carries Electron 45.7.0 and the ffmpeg from `bin/`. `bin/` goes in through `extraResources` in `package.json`.
+
+The script `tools/build-portable.sh` does three steps:
+
+1. `electron-builder --win --dir` makes `dist\win-unpacked`.
+2. `tools/rcedit-x64.exe` puts the app icon and the name SunoDL into `dist\win-unpacked\SunoDL.exe`.
+3. `electron-builder --win portable --prepackaged dist\win-unpacked` wraps that folder into the one file.
+
+Signing and exe metadata editing stay off (`"signAndEditExecutable": false`). Without that setting, electron-builder fails on this computer, because it must create symbolic links and that needs admin rights. rcedit does the icon and name work instead.
+
+## App icon
+
+- `assets/icon.png` — 512 px, used for the window and taskbar icon.
+- `assets/icon.ico` — 16, 24, 32, 48, 64, 128 and 256 px, used for the exe file icon.
+- `assets/icon-source.jpg` — the artwork.
+
+To make a new set from new artwork, replace `assets/icon-source.jpg` and run:
+
+```sh
+./tools/make-icon.sh
+```
+
+It cuts the white corners to transparent, scales the sizes with ffmpeg, and writes the `.ico` with `tools/ico.js`.
+
+`tools/verify-icons.ps1` reads the icon back out of a built exe, so you can look at what Windows will show.
+
+## The bundled ffmpeg
+
+`bin/ffmpeg.exe` is the ffmpeg-static 5.3.0 build (ffmpeg 6.1.1, GPL). It is bundled so MP3 works without any install. Its licence is in `bin/FFMPEG-LICENSE.txt`.
+
+To update it:
+
+```sh
+bun add -d ffmpeg-static
+cp node_modules/ffmpeg-static/ffmpeg.exe bin/ffmpeg.exe
+```
+
+## Build the plain folder version
+
+`./build.sh` makes an unpacked folder instead: `SunoDL\SunoDL.exe`. Same app, faster start, but it is a folder, not one file. Useful while changing the code.
+
+## Check without a window
+
+```sh
+dist\SunoDL.exe --selftest "https://suno.com/s/XXXX"
+```
+
+It prints the result and writes the same text to `%TEMP%\sunodl-selftest.log`.
+
+## Files
+
+- `src/main.js` — window and download logic (link to song ID, song details, key, decrypt, save, convert).
+- `src/preload.js` — the safe bridge between the page and the download code.
+- `src/ui.html` — the window contents and the format choice.
+- `bin/ffmpeg.exe` — the bundled MP3 encoder.
+- `package.json` — the single-file build.
+- `build.sh` — the plain folder build.
+
+Use this for songs you own or may keep.

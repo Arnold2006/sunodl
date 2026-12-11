@@ -1,0 +1,13 @@
+# Installed packages and build output
+node_modules/
+dist/
+SunoDL/
+
+# Build cache and downloaded tools
+.cache/
+bin/ffmpeg.exe
+tools/rcedit-x64.exe
+
+# Local files
+.freebuff/
+*.log

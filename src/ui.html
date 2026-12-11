@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'" />
+    <title>SunoDL</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0f0f13;
+        --panel: #17171e;
+        --line: #272733;
+        --text: #ececf2;
+        --muted: #9a9aae;
+        --accent: #a78bfa;
+        --ok: #6ee7b7;
+        --bad: #fca5a5;
+      }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        padding: 28px 24px 40px;
+        background: radial-gradient(1100px 420px at 50% -180px, #1c1730 0%, var(--bg) 62%);
+        color: var(--text);
+        font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main { max-width: 620px; margin: 0 auto; }
+      h1 {
+        margin: 0 0 4px;
+        font-size: 26px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      h1 span { color: var(--accent); }
+      .sub { margin: 0 0 22px; color: var(--muted); font-size: 13.5px; }
+      form { display: flex; gap: 10px; }
+      input[type="text"] {
+        flex: 1;
+        min-width: 0;
+        padding: 12px 14px;
+        border-radius: 10px;
+        border: 1px solid var(--line);
+        background: var(--panel);
+        color: var(--text);
+        font: inherit;
+        outline: none;
+      }
+      input[type="text"]:focus { border-color: #4b3f72; box-shadow: 0 0 0 3px #a78bfa1f; }
+      input::placeholder { color: #6f6f82; }
+      button {
+        font: inherit;
+        font-weight: 600;
+        color: #14101f;
+        background: var(--accent);
+        border: 0;
+        border-radius: 10px;
+        padding: 12px 20px;
+        cursor: pointer;
+      }
+      button:hover { background: #b9a2ff; }
+      button:disabled { opacity: 0.55; cursor: default; }
+      button.ghost {
+        background: transparent;
+        color: var(--muted);
+        border: 1px solid var(--line);
+        font-weight: 500;
+        padding: 6px 12px;
+        font-size: 13px;
+      }
+      button.ghost:hover { color: var(--text); border-color: #3a3a4a; background: transparent; }
+      .status { margin-top: 18px; display: none; }
+      .status.on { display: block; }
+      .status .label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 7px; }
+      .track { height: 4px; border-radius: 99px; background: #232330; overflow: hidden; }
+      .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #7c5cf0, var(--accent)); transition: width 0.25s ease; }
+      .msg { margin-top: 16px; font-size: 13.5px; display: none; }
+      .msg.on { display: block; }
+      .msg.err { color: var(--bad); }
+      .card {
+        margin-top: 18px;
+        display: flex;
+        gap: 14px;
+        align-items: center;
+        padding: 14px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 14px;
+      }
+      .card img { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex: none; background: #232330; }
+      .card .meta { min-width: 0; flex: 1; }
+      .card .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .card .info { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
+      .card button { flex: none; }
+      section { margin-top: 30px; }
+      section .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+      section h2 { margin: 0; font-size: 12px; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+      ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+      li {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: 10px;
+        border: 1px solid transparent;
+        cursor: pointer;
+      }
+      li:hover { background: var(--panel); border-color: var(--line); }
+      li img { width: 34px; height: 34px; border-radius: 6px; object-fit: cover; flex: none; background: #232330; }
+      li .t { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      li .s { color: var(--muted); font-size: 12px; flex: none; }
+      .empty { color: #6f6f82; font-size: 13px; padding: 4px 12px 0; }
+      footer { margin-top: 34px; color: #6f6f82; font-size: 12px; line-height: 1.6; border-top: 1px solid var(--line); padding-top: 14px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Suno<span>DL</span></h1>
+      <p class="sub">Paste a Suno link. The audio, cover art and lyrics are saved to your computer.</p>
+
+      <form id="paste">
+        <input id="link" type="text" spellcheck="false" autocomplete="off"
+               placeholder="https://suno.com/s/H5Q7tEHPXiWcsmPD" />
+        <button id="go" type="submit">Download</button>
+      </form>
+
+      <div class="status" id="status">
+        <div class="label"><span id="phase">Starting</span><span id="pct">0%</span></div>
+        <div class="track"><div class="fill" id="fill"></div></div>
+      </div>
+
+      <div class="msg" id="msg"></div>
+
+      <div class="card" id="card" style="display: none">
+        <img id="cover" alt="" style="display: none" />
+        <div class="meta">
+          <div class="name" id="cardName"></div>
+          <div class="info" id="cardInfo"></div>
+        </div>
+        <button class="ghost" id="reveal" type="button">Show in folder</button>
+      </div>
+
+      <section>
+        <div class="head">
+          <h2>Saved</h2>
+          <button class="ghost" id="openFolder" type="button">Open folder</button>
+        </div>
+        <ul id="list"></ul>
+        <p class="empty" id="empty">Nothing saved yet.</p>
+      </section>
+
+      <footer>
+        Every song is saved as MP3, 192 kbps, with the cover art inside, in Downloads\SunoDL.
+        If the MP3 step fails, the M4A file stays. Use this for songs you own or may keep.
+      </footer>
+    </main>
+
+    <script>
+      const $ = (sel) => document.querySelector(sel);
+      const linkInput = $('#link');
+      const goButton = $('#go');
+      const status = $('#status');
+      const msg = $('#msg');
+      const card = $('#card');
+      let busy = false;
+
+      function formatSize(bytes) {
+        if (!bytes) return '';
+        const mb = bytes / 1048576;
+        if (mb >= 1) return mb.toFixed(1) + ' MB';
+        return Math.round(bytes / 1024) + ' KB';
+      }
+
+      function formatDuration(seconds) {
+        if (!seconds) return '';
+        const total = Math.round(seconds);
+        return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+      }
+
+      function setMessage(text, isError) {
+        msg.textContent = text || '';
+        msg.className = text ? 'msg on' + (isError ? ' err' : '') : 'msg';
+      }
+
+      function setProgress(phase, percent) {
+        status.classList.add('on');
+        $('#phase').textContent = phase;
+        $('#pct').textContent = Math.max(0, Math.min(100, percent)) + '%';
+        $('#fill').style.width = Math.max(0, Math.min(100, percent)) + '%';
+      }
+
+      function showCard(result) {
+        const info = [];
+        if (result.format) info.push(result.format.toUpperCase());
+        if (result.duration) info.push(formatDuration(result.duration));
+        if (result.size) info.push(formatSize(result.size));
+        if (result.alreadyThere) info.unshift('Already saved');
+        $('#cardName').textContent = result.title || 'Song';
+        $('#cardInfo').textContent = info.join(' · ');
+        if (result.coverData) {
+          $('#cover').src = result.coverData;
+          $('#cover').style.display = 'block';
+        } else {
+          $('#cover').removeAttribute('src');
+          $('#cover').style.display = 'none';
+        }
+        card.style.display = 'flex';
+        card.dataset.file = result.file || '';
+      }
+
+      async function refreshLibrary() {
+        const { items } = await window.suno.library();
+        const list = $('#list');
+        list.textContent = '';
+        $('#empty').style.display = items.length ? 'none' : 'block';
+        for (const item of items) {
+          const li = document.createElement('li');
+          if (item.cover) {
+            const img = document.createElement('img');
+            img.src = item.cover;
+            img.alt = '';
+            li.appendChild(img);
+          }
+          const name = document.createElement('span');
+          name.className = 't';
+          name.textContent = item.name.replace(/\.(m4a|mp3)$/i, '');
+          li.appendChild(name);
+          const size = document.createElement('span');
+          size.className = 's';
+          size.textContent = item.format.toUpperCase() + ' · ' + formatSize(item.size);
+          li.appendChild(size);
+          li.addEventListener('click', () => window.suno.openFolder(item.file));
+          list.appendChild(li);
+        }
+      }
+
+      async function startDownload(link) {
+        if (busy) return;
+        busy = true;
+        goButton.disabled = true;
+        setMessage('');
+        card.style.display = 'none';
+        setProgress('Starting', 2);
+
+        const result = await window.suno.download(link);
+
+        busy = false;
+        goButton.disabled = false;
+        status.classList.remove('on');
+
+        if (result.error) {
+          setMessage(result.error, true);
+          return;
+        }
+        if (result.warning) {
+          setMessage(result.warning, true);
+        } else {
+          setMessage(result.alreadyThere ? 'This song is already saved.' : 'Saved.');
+        }
+        showCard(result);
+        linkInput.value = '';
+        refreshLibrary();
+      }
+
+      $('#paste').addEventListener('submit', (event) => {
+        event.preventDefault();
+        startDownload(linkInput.value);
+      });
+
+      $('#reveal').addEventListener('click', () => {
+        window.suno.openFolder(card.dataset.file || null);
+      });
+
+      $('#openFolder').addEventListener('click', () => window.suno.openFolder());
+
+      window.suno.onProgress((payload) => {
+        if (busy) setProgress(payload.phase, payload.percent);
+      });
+
+      refreshLibrary();
+    </script>
+  </body>
+</html>

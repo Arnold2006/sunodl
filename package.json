@@ -1,0 +1,51 @@
+{
+  "name": "sunodl",
+  "version": "1.0.0",
+  "description": "Save Suno songs, cover art and lyrics to your computer.",
+  "author": "SunoDL",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:portable": "bash tools/build-portable.sh"
+  },
+  "build": {
+    "appId": "com.sunodl.app",
+    "productName": "SunoDL",
+    "files": [
+      "src/**/*",
+      "assets/icon.png",
+      "assets/icon.ico",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "bin",
+        "to": "bin"
+      }
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "assets/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "installerIcon": "assets/icon.ico",
+      "uninstallerIcon": "assets/icon.ico"
+    },
+    "portable": {
+      "artifactName": "SunoDL.exe",
+      "requestExecutionLevel": "user"
+    },
+    "electronVersion": "45.7.0"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "24.13.3",
+    "ffmpeg-static": "^5.3.0"
+  }
+}
