@@ -12,7 +12,8 @@ No Suno account and no login are needed.
    - `https://suno.com/song/<id>`
    - `https://suno.com/s/<code>` (the Share button link)
    - a bare song ID
-4. Press **Download**. Wait for the bar.
+4. Press **Paste** to put a copied link into the field, or paste it with Ctrl+V.
+5. Press **Download**. Wait for the bar.
 
 The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
 

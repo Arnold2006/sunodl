@@ -69,6 +69,7 @@
         font-size: 13px;
       }
       button.ghost:hover { color: var(--text); border-color: #3a3a4a; background: transparent; }
+      button.paste { padding: 12px 16px; font-size: 14px; color: var(--text); }
       .status { margin-top: 18px; display: none; }
       .status.on { display: block; }
       .status .label { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 7px; }
@@ -134,6 +135,7 @@
       <form id="paste">
         <input id="link" type="text" spellcheck="false" autocomplete="off"
                placeholder="https://suno.com/s/H5Q7tEHPXiWcsmPD" />
+        <button class="ghost paste" id="pasteBtn" type="button">Paste</button>
         <button id="go" type="submit">Download</button>
       </form>
 
@@ -294,6 +296,17 @@
       $('#paste').addEventListener('submit', (event) => {
         event.preventDefault();
         startDownload(linkInput.value);
+      });
+
+      $('#pasteBtn').addEventListener('click', async () => {
+        const text = String((await window.suno.readClipboard()) || '').trim();
+        if (!text) {
+          setMessage('The clipboard is empty.', true);
+          return;
+        }
+        linkInput.value = text;
+        setMessage('');
+        linkInput.focus();
       });
 
       $('#reveal').addEventListener('click', () => {

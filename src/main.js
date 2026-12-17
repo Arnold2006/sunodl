@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, clipboard } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = fs.promises;
@@ -531,6 +531,8 @@ ipcMain.handle('download', async (event, payload) => {
 });
 
 ipcMain.handle('library', () => listLibrary());
+
+ipcMain.handle('clipboard:read', () => clipboard.readText());
 
 ipcMain.handle('settings:get', () => settingsInfo());
 
