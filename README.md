@@ -16,13 +16,21 @@ No Suno account and no login are needed.
 
 The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
 
-Files go to `Downloads\SunoDL`:
+Files go to `Music\SunoDL` by default. Use **Settings** in the app to pick another folder.
 
 - `<Title>.mp3` — the audio, 192 kbps, with the cover art inside
 
 The M4A, JPG and TXT files are working files. They are deleted once the MP3 is ready.
 
 If the song is already saved as an MP3, the app says so and does not download it again.
+
+## Settings
+
+The **Settings** section has one choice: the download folder. The default is `Music\SunoDL`.
+
+- **Change folder** opens a folder picker. The app saves the choice in `settings.json` in the app data folder (`%APPDATA%\SunoDL`), so it stays after a restart.
+- **Use Music folder** goes back to the default.
+- The **Saved** list always shows the songs in the current folder.
 
 ## Format
 

@@ -110,6 +110,19 @@
       li .t { flex: 1; min-width: 0; font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       li .s { color: var(--muted); font-size: 12px; flex: none; }
       .empty { color: #6f6f82; font-size: 13px; padding: 4px 12px 0; }
+      .setting {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .setting .meta { flex: 1; min-width: 0; }
+      .setting .label { font-size: 13px; font-weight: 600; }
+      .setting .path { color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .setting .actions { display: flex; gap: 8px; flex: none; }
       footer { margin-top: 34px; color: #6f6f82; font-size: 12px; line-height: 1.6; border-top: 1px solid var(--line); padding-top: 14px; }
     </style>
   </head>
@@ -149,8 +162,24 @@
         <p class="empty" id="empty">Nothing saved yet.</p>
       </section>
 
+      <section>
+        <div class="head">
+          <h2>Settings</h2>
+        </div>
+        <div class="setting">
+          <div class="meta">
+            <div class="label">Download folder</div>
+            <div class="path" id="folderPath"></div>
+          </div>
+          <div class="actions">
+            <button class="ghost" id="chooseFolder" type="button">Change folder</button>
+            <button class="ghost" id="resetFolder" type="button" style="display: none">Use Music folder</button>
+          </div>
+        </div>
+      </section>
+
       <footer>
-        Every song is saved as MP3, 192 kbps, with the cover art inside, in Downloads\SunoDL.
+        Every song is saved as MP3, 192 kbps, with the cover art inside, in the folder set in Settings.
         If the MP3 step fails, the M4A file stays. Use this for songs you own or may keep.
       </footer>
     </main>
@@ -273,10 +302,30 @@
 
       $('#openFolder').addEventListener('click', () => window.suno.openFolder());
 
+      async function refreshSettings() {
+        const info = await window.suno.getSettings();
+        $('#folderPath').textContent = info.folder;
+        $('#folderPath').title = info.folder;
+        $('#resetFolder').style.display = info.isDefault ? 'none' : '';
+      }
+
+      $('#chooseFolder').addEventListener('click', async () => {
+        await window.suno.chooseFolder();
+        await refreshSettings();
+        refreshLibrary();
+      });
+
+      $('#resetFolder').addEventListener('click', async () => {
+        await window.suno.resetFolder();
+        await refreshSettings();
+        refreshLibrary();
+      });
+
       window.suno.onProgress((payload) => {
         if (busy) setProgress(payload.phase, payload.percent);
       });
 
+      refreshSettings();
       refreshLibrary();
     </script>
   </body>

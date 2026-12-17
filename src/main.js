@@ -1,6 +1,6 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = fs.promises;
@@ -14,8 +14,40 @@ const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
 const FOLDER = 'SunoDL';
 const MP3_BITRATE = '192k';
 
+// The download folder is kept in settings.json in the app data folder.
+// With no choice saved, songs go to Music\SunoDL.
+let settings = { folder: '' };
+
+function defaultDir() {
+  return path.join(app.getPath('music'), FOLDER);
+}
+
+function settingsFile() {
+  return path.join(app.getPath('userData'), 'settings.json');
+}
+
+function loadSettings() {
+  try {
+    const data = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    if (data && typeof data.folder === 'string' && data.folder.trim()) {
+      settings.folder = data.folder.trim();
+    }
+  } catch {}
+}
+
+function saveSettings() {
+  try {
+    fs.mkdirSync(path.dirname(settingsFile()), { recursive: true });
+    fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
+  } catch {}
+}
+
 function outDir() {
-  return path.join(app.getPath('downloads'), FOLDER);
+  return settings.folder || defaultDir();
+}
+
+function settingsInfo() {
+  return { folder: outDir(), defaultFolder: defaultDir(), isDefault: !settings.folder };
 }
 
 function sanitize(name) {
@@ -500,6 +532,28 @@ ipcMain.handle('download', async (event, payload) => {
 
 ipcMain.handle('library', () => listLibrary());
 
+ipcMain.handle('settings:get', () => settingsInfo());
+
+ipcMain.handle('settings:choose-folder', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose a download folder',
+    defaultPath: outDir(),
+    properties: ['openDirectory', 'createDirectory'],
+  });
+  if (!result.canceled && result.filePaths[0]) {
+    settings.folder = result.filePaths[0];
+    saveSettings();
+  }
+  return settingsInfo();
+});
+
+ipcMain.handle('settings:reset', () => {
+  settings.folder = '';
+  saveSettings();
+  return settingsInfo();
+});
+
 ipcMain.handle('open-folder', async (_event, file) => {
   if (typeof file === 'string' && fs.existsSync(file)) {
     shell.showItemInFolder(file);
@@ -517,6 +571,7 @@ const checkAt = argv.indexOf('--selftest');
 if (checkAt !== -1) {
   const target = argv[checkAt + 1] || '';
   app.whenReady().then(async () => {
+    loadSettings();
     const lines = [];
     try {
       const result = await downloadTrack(
@@ -538,6 +593,9 @@ if (checkAt !== -1) {
   });
 } else {
   if (process.platform === 'win32') app.setAppUserModelId('com.sunodl.app');
-  app.whenReady().then(createWindow);
+  app.whenReady().then(() => {
+    loadSettings();
+    createWindow();
+  });
   app.on('window-all-closed', () => app.quit());
 }
