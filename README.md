@@ -18,7 +18,7 @@ The file is one 120 MB `.exe`. It needs no install. It adds no registry entries.
 
 Files go to `Downloads\SunoDL`:
 
-- `<Title> [<id>].mp3` — the audio, 192 kbps, with the cover art inside
+- `<Title>.mp3` — the audio, 192 kbps, with the cover art inside
 
 The M4A, JPG and TXT files are working files. They are deleted once the MP3 is ready.
 

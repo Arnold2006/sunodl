@@ -285,7 +285,7 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
 
   const title = clip.title || id;
   const duration = clip.metadata?.duration ?? null;
-  const base = `${sanitize(title)} [${id}]`;
+  const base = sanitize(title);
   const m4aPath = path.join(dir, `${base}.m4a`);
   const mp3Path = path.join(dir, `${base}.mp3`);
   const coverPath = path.join(dir, `${base}.jpg`);
