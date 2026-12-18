@@ -48,6 +48,23 @@
       }
       input[type="text"]:focus { border-color: #4b3f72; box-shadow: 0 0 0 3px #a78bfa1f; }
       input::placeholder { color: #6f6f82; }
+      .check {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 13.5px;
+        cursor: pointer;
+        user-select: none;
+      }
+      .check input {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--accent);
+        cursor: pointer;
+      }
       button {
         font: inherit;
         font-weight: 600;
@@ -139,6 +156,11 @@
         <button id="go" type="submit">Download</button>
       </form>
 
+      <label class="check">
+        <input type="checkbox" id="mp4" />
+        Also save an MP4 video for Facebook
+      </label>
+
       <div class="status" id="status">
         <div class="label"><span id="phase">Starting</span><span id="pct">0%</span></div>
         <div class="track"><div class="fill" id="fill"></div></div>
@@ -182,6 +204,7 @@
 
       <footer>
         Every song is saved as MP3, 192 kbps, with the cover art inside, in the folder set in Settings.
+        Tick the box to also get an MP4 video for Facebook.
         If the MP3 step fails, the M4A file stays. Use this for songs you own or may keep.
       </footer>
     </main>
@@ -226,6 +249,7 @@
         if (result.duration) info.push(formatDuration(result.duration));
         if (result.size) info.push(formatSize(result.size));
         if (result.alreadyThere) info.unshift('Already saved');
+        if (result.mp4File) info.push('MP4 copy ' + formatSize(result.mp4Size));
         $('#cardName').textContent = result.title || 'Song';
         $('#cardInfo').textContent = info.join(' · ');
         if (result.coverData) {
@@ -273,7 +297,7 @@
         card.style.display = 'none';
         setProgress('Starting', 2);
 
-        const result = await window.suno.download(link);
+        const result = await window.suno.download({ link, mp4: $('#mp4').checked });
 
         busy = false;
         goButton.disabled = false;

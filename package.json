@@ -1,6 +1,6 @@
 {
   "name": "sunodl",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Save Suno songs, cover art and lyrics to your computer.",
   "author": "SunoDL",
   "main": "src/main.js",

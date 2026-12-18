@@ -15,11 +15,16 @@ No Suno account and no login are needed.
 4. Press **Paste** to put a copied link into the field, or paste it with Ctrl+V.
 5. Press **Download**. Wait for the bar.
 
+Tick **Also save an MP4 video for Facebook** before you press **Download** to get a video copy too.
+
 The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
 
 Files go to `Music\SunoDL` by default. Use **Settings** in the app to pick another folder.
 
 - `<Title>.mp3` — the audio, 192 kbps, with the cover art inside
+- `<Title>.mp4` — only with the Facebook box ticked: the cover art on a still video, 720×720, with the song as AAC audio
+
+If the MP4 step fails, the MP3 stays and the app says why. If the MP3 is already saved and you tick the box, the app makes only the missing MP4.
 
 The M4A, JPG and TXT files are working files. They are deleted once the MP3 is ready.
 
@@ -38,6 +43,12 @@ The **Settings** section has one choice: the download folder. The default is `Mu
 Every song is saved as **MP3, 192 kbps**, made by the ffmpeg copy inside the app. The cover art sits inside the file, so players show it. Title and artist are set too.
 
 The app saves the M4A from Suno first, then converts it. When the conversion works, the M4A, the JPG and the TXT are deleted, because the cover art is now inside the MP3. **If the conversion fails, the M4A stays** and the app says why.
+
+### MP4 video for Facebook
+
+Tick the checkbox **Also save an MP4 video for Facebook** before **Download**. The app then also saves `<Title>.mp4` next to the MP3.
+
+The video is 720×720, H.264 with AAC audio at 192 kbps, and starts fast on the web (`faststart`). It shows the cover art as a still picture while the song plays. If the song has no cover art, the app uses a plain dark picture instead.
 
 ## Notes
 

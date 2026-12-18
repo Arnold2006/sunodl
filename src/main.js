@@ -298,8 +298,62 @@ async function convertToMp3(sourcePath, targetPath, coverPath, meta) {
   }
 }
 
-async function downloadTrack(input, progress = () => {}, format = 'mp3') {
+// An MP4 video for Facebook: the cover art on a still frame, with the song
+// as AAC audio. The H.264 video and the fast-start layout are what the
+// Facebook upload accepts.
+async function convertToMp4(audioPath, targetPath, coverPath, meta) {
+  const ffmpeg = ffmpegPath();
+  if (!ffmpeg) throw new Error('The bundled ffmpeg is missing.');
+
+  const tempPath = `${targetPath}.part`;
+  const args = ['-hide_banner', '-loglevel', 'error', '-y'];
+  const vf =
+    'scale=720:720:force_original_aspect_ratio=decrease,pad=720:720:(ow-iw)/2:(oh-ih)/2:color=black';
+
+  if (coverPath && fs.existsSync(coverPath)) {
+    args.push('-loop', '1', '-framerate', '2', '-i', coverPath);
+  } else {
+    args.push('-f', 'lavfi', '-i', 'color=c=0x1c1730:s=720x720:r=2');
+  }
+
+  args.push(
+    '-i', audioPath,
+    '-map', '0:v:0',
+    '-map', '1:a:0',
+    '-vf', vf,
+    '-c:v', 'libx264',
+    '-preset', 'veryfast',
+    '-tune', 'stillimage',
+    '-pix_fmt', 'yuv420p',
+    '-r', '2',
+    '-g', '60',
+    '-c:a', 'aac',
+    '-b:a', MP3_BITRATE,
+    '-ar', '44100',
+    '-ac', '2',
+    '-shortest',
+    '-movflags', '+faststart'
+  );
+  if (meta.title) args.push('-metadata', `title=${meta.title}`);
+  if (meta.artist) args.push('-metadata', `artist=${meta.artist}`);
+  args.push('-f', 'mp4', tempPath);
+
+  try {
+    await runProcess(ffmpeg, args);
+    const stat = await fsp.stat(tempPath);
+    if (!stat.size) throw new Error('ffmpeg wrote an empty file.');
+    await fsp.rm(targetPath, { force: true });
+    await fsp.rename(tempPath, targetPath);
+    return stat.size;
+  } catch (error) {
+    await fsp.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
+async function downloadTrack(input, progress = () => {}, format = 'mp3', options = {}) {
   const wantMp3 = format === 'mp3';
+  const makeMp4 = Boolean(options.mp4);
   const id = await resolveSongId(input);
 
   progress({ phase: 'Reading song details', percent: 5 });
@@ -320,6 +374,7 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
   const base = sanitize(title);
   const m4aPath = path.join(dir, `${base}.m4a`);
   const mp3Path = path.join(dir, `${base}.mp3`);
+  const mp4Path = path.join(dir, `${base}.mp4`);
   const coverPath = path.join(dir, `${base}.jpg`);
   const lyricsPath = path.join(dir, `${base}.txt`);
 
@@ -327,6 +382,29 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
   if (wantMp3 && fs.existsSync(mp3Path)) {
     const stat = await fsp.stat(mp3Path);
     const coverData = await readAsDataUrl(coverPath);
+    // The MP4 copy can be added later if the user ticks the box now.
+    let mp4File = fs.existsSync(mp4Path) ? mp4Path : null;
+    let mp4Size = mp4File ? (await fsp.stat(mp4File)).size : null;
+    let mp4Warning = '';
+    if (makeMp4 && !mp4File) {
+      progress({ phase: 'Making the MP4 video', percent: 60 });
+      let cover = fs.existsSync(coverPath) ? coverPath : null;
+      if (!cover) {
+        const saved = await saveCover(clip.image_large_url || clip.image_url, coverPath);
+        cover = saved.cover;
+      }
+      try {
+        mp4Size = await convertToMp4(mp3Path, mp4Path, cover, {
+          title,
+          artist: clip.handle || '',
+        });
+        mp4File = mp4Path;
+      } catch (error) {
+        mp4Warning = `The MP4 copy failed. ${
+          error && error.message ? error.message : ''
+        }`.trim();
+      }
+    }
     // Remove working files that an older version left behind.
     await fsp.rm(m4aPath, { force: true });
     await fsp.rm(coverPath, { force: true });
@@ -340,6 +418,9 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
       format: 'mp3',
       coverData,
       duration,
+      mp4File,
+      mp4Size,
+      warning: mp4Warning || undefined,
     };
   }
   if (!wantMp3 && fs.existsSync(m4aPath)) {
@@ -411,6 +492,25 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
       artist: clip.handle || '',
       comment: `https://suno.com/song/${id}`,
     });
+
+    let mp4File = null;
+    let mp4Size = null;
+    let mp4Warning = '';
+    if (makeMp4) {
+      progress({ phase: 'Making the MP4 video', percent: 96 });
+      try {
+        mp4Size = await convertToMp4(mp3Path, mp4Path, cover, {
+          title,
+          artist: clip.handle || '',
+        });
+        mp4File = mp4Path;
+      } catch (error) {
+        mp4Warning = `The MP4 copy failed. ${
+          error && error.message ? error.message : ''
+        }`.trim();
+      }
+    }
+
     // The MP3 carries the cover in its tags, so the side files are not needed.
     await fsp.rm(m4aPath, { force: true });
     await fsp.rm(coverPath, { force: true });
@@ -426,6 +526,9 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3') {
       coverData,
       lyrics: null,
       duration,
+      mp4File,
+      mp4Size,
+      warning: mp4Warning || undefined,
     };
   } catch (error) {
     // Keep the M4A when the conversion does not work.
@@ -523,8 +626,9 @@ ipcMain.handle('download', async (event, payload) => {
     if (!event.sender.isDestroyed()) event.sender.send('progress', update);
   };
   const link = typeof payload === 'string' ? payload : payload && payload.link;
+  const mp4 = typeof payload === 'object' && payload !== null && Boolean(payload.mp4);
   try {
-    return await downloadTrack(link, send, 'mp3');
+    return await downloadTrack(link, send, 'mp3', { mp4 });
   } catch (error) {
     return { error: error && error.message ? error.message : 'Something went wrong.' };
   }
@@ -576,9 +680,12 @@ if (checkAt !== -1) {
     loadSettings();
     const lines = [];
     try {
+      const mp4 = argv.includes('--mp4');
       const result = await downloadTrack(
         target,
-        (update) => lines.push(`${update.percent}% ${update.phase}`)
+        (update) => lines.push(`${update.percent}% ${update.phase}`),
+        'mp3',
+        { mp4 }
       );
       lines.push(JSON.stringify({ ok: true, ...result }, null, 2));
     } catch (error) {
