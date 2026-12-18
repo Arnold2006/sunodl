@@ -113,7 +113,7 @@ async function resolveSongId(input) {
     throw new Error('That does not look like a Suno link.');
   }
   if (!/(^|\.)suno\.com$/i.test(url.hostname)) {
-    throw new Error('Use a link from suno.com.');
+    throw new Error('Use a link from suno.com or insmelo.com.');
   }
 
   const direct = url.pathname.match(UUID_RE);
@@ -351,9 +351,224 @@ async function convertToMp4(audioPath, targetPath, coverPath, meta) {
   }
 }
 
+function isInsmeloLink(input) {
+  const text = String(input || '').trim();
+  if (!/^https?:\/\//i.test(text)) return false;
+  try {
+    const url = new URL(text);
+    return /(^|\.)insmelo\.com$/i.test(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+// The Insmelo song page is a Next.js page. The song data sits in the flight
+// payload that the page sends for its own player. Decode those strings,
+// then read the record object that holds audioUrl.
+function decodeNextFlight(html) {
+  const chunks = [];
+  const re = /self\.__next_f\.push\(\[1,("(?:[^"\\]|\\.)*")\]\)/g;
+  let m;
+  while ((m = re.exec(html))) {
+    try {
+      chunks.push(JSON.parse(m[1]));
+    } catch {}
+  }
+  return chunks.join('');
+}
+
+function extractJsonObject(text, start) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === '\\') escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === '{') depth++;
+    else if (ch === '}') {
+      depth--;
+      if (depth === 0) return text.slice(start, i + 1);
+    }
+  }
+  return null;
+}
+
+function parseInsmeloRecord(html) {
+  const flight = decodeNextFlight(html);
+  const marker = '"audioUrl":"';
+  let at = flight.indexOf(marker);
+  while (at !== -1) {
+    const tag = flight.lastIndexOf('{"record":', at);
+    if (tag !== -1) {
+      const start = tag + '{"record":'.length;
+      if (flight[start] === '{') {
+        const body = extractJsonObject(flight, start);
+        if (body) {
+          try {
+            const record = JSON.parse(body);
+            if (record && record.audioUrl) return record;
+          } catch {}
+        }
+      }
+    }
+    at = flight.indexOf(marker, at + 1);
+  }
+  return null;
+}
+
+// Insmelo gives a plain MP3, so it is saved as it comes. The title, singer
+// and cover come from the song page.
+async function downloadInsmelo(input, progress, options) {
+  const makeMp4 = Boolean(options && options.mp4);
+  const pageUrl = new URL(String(input).trim());
+  pageUrl.protocol = 'https:';
+
+  progress({ phase: 'Reading song details', percent: 5 });
+  const pageRes = await fetch(pageUrl.toString(), {
+    redirect: 'follow',
+    headers: { 'user-agent': UA },
+  });
+  const html = await pageRes.text();
+  if (!pageRes.ok) throw new Error(`Insmelo answered ${pageRes.status}.`);
+
+  const record = parseInsmeloRecord(html);
+  if (!record) throw new Error('I could not find the song in that Insmelo page.');
+  if (record.failed || (record.state && record.state !== 'SUCCEEDED')) {
+    throw new Error('Insmelo is still making this song. Try again when it is done.');
+  }
+  let audioUrl;
+  try {
+    audioUrl = new URL(String(record.audioUrl));
+  } catch {
+    throw new Error('Insmelo has no audio file for this song.');
+  }
+  if (!/^https?:$/.test(audioUrl.protocol)) {
+    throw new Error('Insmelo has no audio file for this song.');
+  }
+
+  const dir = outDir();
+  await fsp.mkdir(dir, { recursive: true });
+
+  const title = record.title || 'song';
+  const duration = record.duration ?? null;
+  const artist = record.singerName || '';
+  const base = sanitize(title);
+  const mp3Path = path.join(dir, `${base}.mp3`);
+  const mp4Path = path.join(dir, `${base}.mp4`);
+  const coverPath = path.join(dir, `${base}.jpg`);
+  const coverUrl = String(record.imageLargeUrl || record.imageUrl || '');
+
+  let mp4File = fs.existsSync(mp4Path) ? mp4Path : null;
+  let mp4Size = mp4File ? (await fsp.stat(mp4File)).size : null;
+  let mp4Warning = '';
+  const addMp4 = async (cover) => {
+    progress({ phase: 'Making the MP4 video', percent: 96 });
+    try {
+      mp4Size = await convertToMp4(mp3Path, mp4Path, cover, { title, artist });
+      mp4File = mp4Path;
+    } catch (error) {
+      mp4Warning = `The MP4 copy failed. ${
+        error && error.message ? error.message : ''
+      }`.trim();
+    }
+  };
+
+  // Already saved as MP3?
+  if (fs.existsSync(mp3Path)) {
+    const stat = await fsp.stat(mp3Path);
+    const coverData = await readAsDataUrl(coverPath);
+    if (makeMp4 && !mp4File) {
+      let cover = fs.existsSync(coverPath) ? coverPath : null;
+      if (!cover) {
+        const saved = await saveCover(coverUrl, coverPath);
+        cover = saved.cover;
+      }
+      await addMp4(cover);
+    }
+    await fsp.rm(coverPath, { force: true });
+    await fsp.rm(path.join(dir, `${base}.m4a`), { force: true });
+    await fsp.rm(path.join(dir, `${base}.txt`), { force: true });
+    return {
+      saved: false,
+      alreadyThere: true,
+      title,
+      file: mp3Path,
+      size: stat.size,
+      format: 'mp3',
+      coverData,
+      duration,
+      mp4File,
+      mp4Size,
+      warning: mp4Warning || undefined,
+    };
+  }
+
+  progress({ phase: 'Downloading audio', percent: 15 });
+  const res = await fetch(audioUrl.toString(), {
+    headers: { 'user-agent': UA, referer: 'https://insmelo.com/' },
+  });
+  if (!res.ok) throw new Error(`The audio file did not load (${res.status}).`);
+
+  const total = Number(res.headers.get('content-length')) || 0;
+  const chunks = [];
+  let got = 0;
+  for await (const chunk of res.body) {
+    const buf = Buffer.from(chunk);
+    chunks.push(buf);
+    got += buf.length;
+    if (total) {
+      progress({
+        phase: 'Downloading audio',
+        percent: Math.min(76, 15 + Math.round((got / total) * 61)),
+      });
+    }
+  }
+
+  const audio = Buffer.concat(chunks);
+  if (total && audio.length !== total) {
+    throw new Error('The download stopped early. Try again.');
+  }
+  const isMp3 =
+    audio.subarray(0, 3).toString('latin1') === 'ID3' ||
+    (audio[0] === 0xff && (audio[1] & 0xe0) === 0xe0);
+  if (!isMp3) throw new Error('Insmelo sent a file that is not an MP3.');
+
+  progress({ phase: 'Saving', percent: 84 });
+  const partPath = `${mp3Path}.part`;
+  await fsp.writeFile(partPath, audio);
+  await fsp.rename(partPath, mp3Path);
+
+  const saved = await saveCover(coverUrl, coverPath);
+  const coverData = saved.coverData;
+  if (makeMp4) await addMp4(saved.cover);
+  await fsp.rm(coverPath, { force: true });
+  progress({ phase: 'Done', percent: 100 });
+  return {
+    saved: true,
+    title,
+    file: mp3Path,
+    size: audio.length,
+    format: 'mp3',
+    cover: null,
+    coverData,
+    lyrics: null,
+    duration,
+    mp4File,
+    mp4Size,
+    warning: mp4Warning || undefined,
+  };
+}
+
 async function downloadTrack(input, progress = () => {}, format = 'mp3', options = {}) {
   const wantMp3 = format === 'mp3';
   const makeMp4 = Boolean(options.mp4);
+  if (isInsmeloLink(input)) return downloadInsmelo(input, progress, { mp4: makeMp4 });
   const id = await resolveSongId(input);
 
   progress({ phase: 'Reading song details', percent: 5 });

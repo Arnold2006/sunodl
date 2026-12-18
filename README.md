@@ -1,8 +1,8 @@
 # SunoDL
 
-A small Windows app. Paste a Suno link, and it saves the song as an MP3 on your computer, with the cover art inside the file.
+A small Windows app. Paste a Suno or Insmelo link, and it saves the song as an MP3 on your computer, with the cover art inside the file.
 
-No Suno account and no login are needed.
+No account and no login are needed.
 
 ## Use it
 
@@ -11,7 +11,8 @@ No Suno account and no login are needed.
 3. Paste a link. These forms work:
    - `https://suno.com/song/<id>`
    - `https://suno.com/s/<code>` (the Share button link)
-   - a bare song ID
+   - a bare Suno song ID
+   - `https://insmelo.com/explore/song/<code>` (any language prefix, such as `/pt/explore/song/...`, also works)
 4. Press **Paste** to put a copied link into the field, or paste it with Ctrl+V.
 5. Press **Download**. Wait for the bar.
 
@@ -49,6 +50,10 @@ The app saves the M4A from Suno first, then converts it. When the conversion wor
 Tick the checkbox **Also save an MP4 video for Facebook** before **Download**. The app then also saves `<Title>.mp4` next to the MP3.
 
 The video is 720×720, H.264 with AAC audio at 192 kbps, and starts fast on the web (`faststart`). It shows the cover art as a still picture while the song plays. If the song has no cover art, the app uses a plain dark picture instead.
+
+### Insmelo links
+
+Insmelo pages hold the song data for their own player, and the audio is a plain MP3, so the app reads the title, the singer, the cover and the audio from the page and saves the MP3 as it comes. No re-encode, so the bitrate is the one Insmelo gives. The Facebook MP4 box works for Insmelo songs too. Lyrics are not saved for Insmelo songs.
 
 ## Notes
 
