@@ -18,6 +18,8 @@ No account and no login are needed.
 
 Tick **Also save an MP4 video for Facebook** before you press **Download** to get a video copy too.
 
+Press **Choose cover image** before **Download** to use your own picture instead of the song cover. The app makes a 720×720 cover from the picture and puts the song title on it at the bottom. This cover goes into the MP3 and into the MP4 video. Press **Clear** to use the song cover again.
+
 The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
 
 Files go to `Music\SunoDL` by default. Use **Settings** in the app to pick another folder.
@@ -29,7 +31,7 @@ If the MP4 step fails, the MP3 stays and the app says why. If the MP3 is already
 
 The M4A, JPG and TXT files are working files. They are deleted once the MP3 is ready.
 
-If the song is already saved as an MP3, the app says so and does not download it again.
+If a song with the same name is already in the folder, the app asks: **Overwrite**, **Save with new name**, or **Cancel**. With a new name, the app adds ` (2)`, ` (3)` and so on. With **Overwrite**, the old MP3 is replaced. With **Cancel**, nothing is saved.
 
 ## Settings
 
@@ -53,7 +55,11 @@ The video is 720×720, H.264 with AAC audio at 192 kbps, and starts fast on the 
 
 ### Insmelo links
 
-Insmelo pages hold the song data for their own player, and the audio is a plain MP3, so the app reads the title, the singer, the cover and the audio from the page and saves the MP3 as it comes. No re-encode, so the bitrate is the one Insmelo gives. The Facebook MP4 box works for Insmelo songs too. Lyrics are not saved for Insmelo songs.
+Insmelo pages hold the song data for their own player, and the audio is a plain MP3, so the app reads the title, the singer, the cover and the audio from the page and saves the MP3 as it comes. No re-encode, so the bitrate is the one Insmelo gives. The Facebook MP4 box works for Insmelo songs too. Lyrics are not saved for Insmelo songs. With a chosen cover image, the app adds the cover to the Insmelo MP3 without encoding the audio again.
+
+### Cover image
+
+**Choose cover image** opens a file picker for JPG, PNG, WebP or BMP files. The picture is cropped to a square, scaled to 720×720, and the song title is drawn on it as an overlay. The app uses this cover in the MP3 tags and as the still picture in the MP4 video. The choice is not saved; press **Clear** or restart the app to use the song cover again.
 
 ## Notes
 
@@ -122,6 +128,13 @@ dist\SunoDL.exe --selftest "https://suno.com/s/XXXX"
 ```
 
 It prints the result and writes the same text to `%TEMP%\sunodl-selftest.log`.
+
+Two more options use environment variables. `SUNODL_COVER=<image path>` uses your own cover image. `SUNODL_ON_EXISTS=overwrite|rename|cancel` answers the "file exists" question without a dialog; the default is `cancel`. For example, in PowerShell:
+
+```powershell
+$env:SUNODL_ON_EXISTS = "rename"
+.\SunoDL.exe --selftest "https://insmelo.com/explore/song/XXXX"
+```
 
 ## Files
 

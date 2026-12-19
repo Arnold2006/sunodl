@@ -65,6 +65,21 @@
         accent-color: var(--accent);
         cursor: pointer;
       }
+      .cover-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 12px;
+        padding: 10px 12px;
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+      }
+      .cover-row img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; flex: none; }
+      .cover-row .meta { flex: 1; min-width: 0; }
+      .cover-row .label { font-size: 13px; font-weight: 600; }
+      .cover-row .name { color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .cover-row .actions { display: flex; gap: 8px; flex: none; }
       button {
         font: inherit;
         font-weight: 600;
@@ -161,6 +176,18 @@
         Also save an MP4 video for Facebook
       </label>
 
+      <div class="cover-row">
+        <img id="coverPreview" alt="" style="display: none" />
+        <div class="meta">
+          <div class="label">Cover image</div>
+          <div class="name" id="coverName">No cover image chosen. The song cover is used.</div>
+        </div>
+        <div class="actions">
+          <button class="ghost" id="chooseCover" type="button">Choose cover image</button>
+          <button class="ghost" id="clearCover" type="button" style="display: none">Clear</button>
+        </div>
+      </div>
+
       <div class="status" id="status">
         <div class="label"><span id="phase">Starting</span><span id="pct">0%</span></div>
         <div class="track"><div class="fill" id="fill"></div></div>
@@ -204,6 +231,8 @@
 
       <footer>
         Every song is saved as MP3 in the folder set in Settings.
+        If a song is already there, the app asks before it replaces the file.
+        Choose a cover image to put your own picture on the song, with the title on it.
         Tick the box to also get an MP4 video for Facebook.
         If the MP3 step fails, the M4A file stays. Use this for songs you own or may keep.
       </footer>
@@ -217,6 +246,7 @@
       const msg = $('#msg');
       const card = $('#card');
       let busy = false;
+      let coverChoice = null;
 
       function formatSize(bytes) {
         if (!bytes) return '';
@@ -241,6 +271,24 @@
         $('#phase').textContent = phase;
         $('#pct').textContent = Math.max(0, Math.min(100, percent)) + '%';
         $('#fill').style.width = Math.max(0, Math.min(100, percent)) + '%';
+      }
+
+      function showCoverChoice(choice) {
+        coverChoice = choice;
+        const preview = $('#coverPreview');
+        if (choice) {
+          preview.src = choice.dataUrl;
+          preview.style.display = 'block';
+          $('#coverName').textContent = choice.path.split(/[\\/]/).pop();
+          $('#coverName').title = choice.path;
+          $('#clearCover').style.display = '';
+        } else {
+          preview.removeAttribute('src');
+          preview.style.display = 'none';
+          $('#coverName').textContent = 'No cover image chosen. The song cover is used.';
+          $('#coverName').removeAttribute('title');
+          $('#clearCover').style.display = 'none';
+        }
       }
 
       function showCard(result) {
@@ -297,7 +345,11 @@
         card.style.display = 'none';
         setProgress('Starting', 2);
 
-        const result = await window.suno.download({ link, mp4: $('#mp4').checked });
+        const result = await window.suno.download({
+          link,
+          mp4: $('#mp4').checked,
+          coverPath: coverChoice ? coverChoice.path : null,
+        });
 
         busy = false;
         goButton.disabled = false;
@@ -307,8 +359,16 @@
           setMessage(result.error, true);
           return;
         }
+        if (result.cancelled) {
+          setMessage('Cancelled. Nothing was saved.');
+          return;
+        }
         if (result.warning) {
           setMessage(result.warning, true);
+        } else if (result.renamed) {
+          setMessage('Saved with a new name: ' + (result.file || '').split(/[\\/]/).pop());
+        } else if (result.overwrote) {
+          setMessage('Saved. The old file was replaced.');
         } else {
           setMessage(result.alreadyThere ? 'This song is already saved.' : 'Saved.');
         }
@@ -332,6 +392,19 @@
         setMessage('');
         linkInput.focus();
       });
+
+      $('#chooseCover').addEventListener('click', async () => {
+        const picked = await window.suno.chooseCover();
+        if (!picked) return;
+        if (picked.error) {
+          setMessage(picked.error, true);
+          return;
+        }
+        showCoverChoice(picked);
+        setMessage('');
+      });
+
+      $('#clearCover').addEventListener('click', () => showCoverChoice(null));
 
       $('#reveal').addEventListener('click', () => {
         window.suno.openFolder(card.dataset.file || null);

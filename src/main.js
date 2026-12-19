@@ -59,6 +59,37 @@ function sanitize(name) {
   return clean.slice(0, 110) || 'untitled';
 }
 
+// Ask what to do when a song with the same name is already in the folder.
+// In check mode, options.onExists gives the answer without a dialog.
+async function askExists(title, fileName, onExists) {
+  if (typeof onExists === 'function') {
+    const answer = await onExists({ title, file: fileName });
+    return answer === 'overwrite' || answer === 'rename' ? answer : 'cancel';
+  }
+  const opts = {
+    type: 'question',
+    buttons: ['Overwrite', 'Save with new name', 'Cancel'],
+    defaultId: 1,
+    cancelId: 2,
+    noLink: true,
+    title: 'SunoDL',
+    message: `"${fileName}" is already in the download folder.`,
+    detail: 'Do you want to overwrite the file, or save the song with a new name?',
+  };
+  const win = BrowserWindow.getFocusedWindow();
+  const res = win ? await dialog.showMessageBox(win, opts) : await dialog.showMessageBox(opts);
+  return ['overwrite', 'rename', 'cancel'][res.response] || 'cancel';
+}
+
+// Find a free name: Title (2), Title (3), and so on.
+function uniqueBase(dir, base) {
+  for (let n = 2; ; n++) {
+    const name = `${base} (${n})`;
+    const taken = ['.mp3', '.mp4', '.m4a'].some((ext) => fs.existsSync(path.join(dir, name + ext)));
+    if (!taken) return name;
+  }
+}
+
 // ffmpeg travels with the app. Look next to the exe first, then in the repo.
 function ffmpegPath() {
   const roots = [];
@@ -74,10 +105,10 @@ function ffmpegPath() {
   return null;
 }
 
-function runProcess(command, args) {
+function runProcess(command, args, options = {}) {
   return new Promise((resolve, reject) => {
     let stderr = '';
-    const child = spawn(command, args, { windowsHide: true });
+    const child = spawn(command, args, { windowsHide: true, cwd: options.cwd });
     child.stderr.on('data', (chunk) => {
       stderr += chunk.toString();
       if (stderr.length > 4000) stderr = stderr.slice(-4000);
@@ -93,6 +124,120 @@ function runProcess(command, args) {
       reject(new Error(tail));
     });
   });
+}
+
+function fontFile() {
+  const winDir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows';
+  for (const name of ['segoeuib.ttf', 'arialbd.ttf', 'segoeui.ttf', 'arial.ttf']) {
+    const candidate = path.join(winDir, 'Fonts', name);
+    if (fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+// Break a long title into short lines so it fits on the cover.
+function wrapTitle(title, maxChars = 22, maxLines = 3) {
+  const words = String(title || '').trim().replace(/\s+/g, ' ').split(' ').filter(Boolean);
+  const lines = [];
+  let current = '';
+  for (let word of words) {
+    while (word.length > maxChars) {
+      if (current) {
+        lines.push(current);
+        current = '';
+      }
+      lines.push(word.slice(0, maxChars));
+      word = word.slice(maxChars);
+    }
+    if (!word) continue;
+    if (!current) current = word;
+    else if ((current + ' ' + word).length <= maxChars) current += ' ' + word;
+    else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  if (!lines.length) return [];
+  if (lines.length > maxLines) {
+    const kept = lines.slice(0, maxLines);
+    let last = kept[maxLines - 1];
+    if (last.length > maxChars - 1) last = last.slice(0, maxChars - 1).trimEnd();
+    kept[maxLines - 1] = last + '…';
+    return kept;
+  }
+  return lines;
+}
+
+// Make a 720x720 cover from the chosen picture, with the song title on it.
+async function renderCoverWithTitle(inputPath, title, outPath) {
+  const ffmpeg = ffmpegPath();
+  if (!ffmpeg) throw new Error('The bundled ffmpeg is missing.');
+
+  const tempDir = app.getPath('temp');
+  const textName = `sunodl-title-${crypto.randomUUID()}.txt`;
+  const textFile = path.join(tempDir, textName);
+  const lines = wrapTitle(title);
+  const filters = [
+    'scale=720:720:force_original_aspect_ratio=increase',
+    'crop=720:720',
+  ];
+  const font = fontFile();
+  if (lines.length && font) {
+    await fsp.writeFile(textFile, lines.join('\n'), 'utf8');
+    const fontSize = lines.length === 1 ? 46 : lines.length === 2 ? 38 : 32;
+    const fontEsc = font.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+    filters.push(
+      `drawtext=textfile='${textName}':expansion=none:fontfile='${fontEsc}':fontcolor=white:fontsize=${fontSize}:line_spacing=10:borderw=3:bordercolor=black@0.65:box=1:boxcolor=black@0.5:boxborderw=22:x=(w-text_w)/2:y=h-text_h-36`
+    );
+  }
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-i', inputPath,
+    '-vf', filters.join(','),
+    '-frames:v', '1', '-q:v', '2', '-f', 'image2', '-c:v', 'mjpeg', outPath,
+  ];
+  try {
+    await runProcess(ffmpeg, args, { cwd: tempDir });
+    const stat = await fsp.stat(outPath);
+    if (!stat.size) throw new Error('ffmpeg wrote an empty cover.');
+  } finally {
+    await fsp.rm(textFile, { force: true }).catch(() => {});
+  }
+}
+
+// Add a cover to an Insmelo MP3 without encoding the audio again.
+async function addCoverToMp3(sourcePath, targetPath, coverPath, meta) {
+  const ffmpeg = ffmpegPath();
+  if (!ffmpeg) throw new Error('The bundled ffmpeg is missing.');
+
+  const tempPath = `${targetPath}.part`;
+  const args = [
+    '-hide_banner', '-loglevel', 'error', '-y',
+    '-i', sourcePath,
+    '-i', coverPath,
+    '-map', '0:a:0',
+    '-map', '1:v:0',
+    '-c', 'copy',
+    '-id3v2_version', '3',
+    '-metadata:s:v', 'title=Album cover',
+    '-metadata:s:v', 'comment=Cover (front)',
+  ];
+  if (meta.title) args.push('-metadata', `title=${meta.title}`);
+  if (meta.artist) args.push('-metadata', `artist=${meta.artist}`);
+  args.push('-f', 'mp3', tempPath);
+
+  try {
+    await runProcess(ffmpeg, args);
+    const stat = await fsp.stat(tempPath);
+    if (!stat.size) throw new Error('ffmpeg wrote an empty file.');
+    await fsp.rm(targetPath, { force: true });
+    await fsp.rename(tempPath, targetPath);
+    return stat.size;
+  } catch (error) {
+    await fsp.rm(tempPath, { force: true }).catch(() => {});
+    throw error;
+  }
 }
 
 // Turn a pasted link (song page, short share link, or bare ID) into a song ID.
@@ -239,6 +384,23 @@ async function readAsDataUrl(filePath) {
   try {
     const bytes = await fsp.readFile(filePath);
     return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+  } catch {
+    return null;
+  }
+}
+
+async function readImageAsDataUrl(filePath) {
+  const types = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.bmp': 'image/bmp',
+  };
+  try {
+    const bytes = await fsp.readFile(filePath);
+    const mime = types[path.extname(filePath).toLowerCase()] || 'image/jpeg';
+    return `data:${mime};base64,${bytes.toString('base64')}`;
   } catch {
     return null;
   }
@@ -458,15 +620,43 @@ async function downloadInsmelo(input, progress, options) {
   const title = record.title || 'song';
   const duration = record.duration ?? null;
   const artist = record.singerName || '';
-  const base = sanitize(title);
+  const originalBase = sanitize(title);
+  let base = originalBase;
+  let overwrote = false;
+
+  if (fs.existsSync(path.join(dir, `${base}.mp3`))) {
+    const answer = await askExists(title, `${base}.mp3`, options.onExists);
+    if (answer === 'cancel') return { cancelled: true, title };
+    if (answer === 'rename') base = uniqueBase(dir, base);
+    else overwrote = true;
+  }
+
   const mp3Path = path.join(dir, `${base}.mp3`);
   const mp4Path = path.join(dir, `${base}.mp4`);
   const coverPath = path.join(dir, `${base}.jpg`);
   const coverUrl = String(record.imageLargeUrl || record.imageUrl || '');
 
+  const customCover =
+    options.coverPath && fs.existsSync(options.coverPath) ? options.coverPath : null;
+  let customCoverFile = null;
+  if (customCover) {
+    progress({ phase: 'Making the cover', percent: 8 });
+    customCoverFile = path.join(dir, `${base}.cover.jpg`);
+    try {
+      await renderCoverWithTitle(customCover, title, customCoverFile);
+    } catch (error) {
+      throw new Error(
+        `The cover image could not be used. ${
+          error && error.message ? error.message : ''
+        }`.trim()
+      );
+    }
+  }
+
   let mp4File = fs.existsSync(mp4Path) ? mp4Path : null;
   let mp4Size = mp4File ? (await fsp.stat(mp4File)).size : null;
   let mp4Warning = '';
+  let coverWarning = '';
   const addMp4 = async (cover) => {
     progress({ phase: 'Making the MP4 video', percent: 96 });
     try {
@@ -478,36 +668,6 @@ async function downloadInsmelo(input, progress, options) {
       }`.trim();
     }
   };
-
-  // Already saved as MP3?
-  if (fs.existsSync(mp3Path)) {
-    const stat = await fsp.stat(mp3Path);
-    const coverData = await readAsDataUrl(coverPath);
-    if (makeMp4 && !mp4File) {
-      let cover = fs.existsSync(coverPath) ? coverPath : null;
-      if (!cover) {
-        const saved = await saveCover(coverUrl, coverPath);
-        cover = saved.cover;
-      }
-      await addMp4(cover);
-    }
-    await fsp.rm(coverPath, { force: true });
-    await fsp.rm(path.join(dir, `${base}.m4a`), { force: true });
-    await fsp.rm(path.join(dir, `${base}.txt`), { force: true });
-    return {
-      saved: false,
-      alreadyThere: true,
-      title,
-      file: mp3Path,
-      size: stat.size,
-      format: 'mp3',
-      coverData,
-      duration,
-      mp4File,
-      mp4Size,
-      warning: mp4Warning || undefined,
-    };
-  }
 
   progress({ phase: 'Downloading audio', percent: 15 });
   const res = await fetch(audioUrl.toString(), {
@@ -543,17 +703,38 @@ async function downloadInsmelo(input, progress, options) {
   const partPath = `${mp3Path}.part`;
   await fsp.writeFile(partPath, audio);
   await fsp.rename(partPath, mp3Path);
+  let mp3Size = audio.length;
 
-  const saved = await saveCover(coverUrl, coverPath);
-  const coverData = saved.coverData;
-  if (makeMp4) await addMp4(saved.cover);
+  if (customCoverFile) {
+    progress({ phase: 'Adding the cover', percent: 88 });
+    try {
+      mp3Size = await addCoverToMp3(mp3Path, mp3Path, customCoverFile, { title, artist });
+    } catch (error) {
+      coverWarning = `The cover could not be added to the MP3. ${
+        error && error.message ? error.message : ''
+      }`.trim();
+    }
+  }
+
+  let cover = null;
+  let coverData = null;
+  if (customCoverFile) {
+    cover = customCoverFile;
+    coverData = await readAsDataUrl(customCoverFile);
+  } else {
+    const saved = await saveCover(coverUrl, coverPath);
+    cover = saved.cover;
+    coverData = saved.coverData;
+  }
+  if (makeMp4) await addMp4(cover);
   await fsp.rm(coverPath, { force: true });
+  if (customCoverFile) await fsp.rm(customCoverFile, { force: true });
   progress({ phase: 'Done', percent: 100 });
   return {
     saved: true,
     title,
     file: mp3Path,
-    size: audio.length,
+    size: mp3Size,
     format: 'mp3',
     cover: null,
     coverData,
@@ -561,14 +742,22 @@ async function downloadInsmelo(input, progress, options) {
     duration,
     mp4File,
     mp4Size,
-    warning: mp4Warning || undefined,
+    renamed: base !== originalBase,
+    overwrote,
+    warning: [coverWarning, mp4Warning].filter(Boolean).join(' ') || undefined,
   };
 }
 
 async function downloadTrack(input, progress = () => {}, format = 'mp3', options = {}) {
   const wantMp3 = format === 'mp3';
   const makeMp4 = Boolean(options.mp4);
-  if (isInsmeloLink(input)) return downloadInsmelo(input, progress, { mp4: makeMp4 });
+  if (isInsmeloLink(input)) {
+    return downloadInsmelo(input, progress, {
+      mp4: makeMp4,
+      coverPath: options.coverPath,
+      onExists: options.onExists,
+    });
+  }
   const id = await resolveSongId(input);
 
   progress({ phase: 'Reading song details', percent: 5 });
@@ -586,58 +775,24 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
 
   const title = clip.title || id;
   const duration = clip.metadata?.duration ?? null;
-  const base = sanitize(title);
+  const originalBase = sanitize(title);
+  let base = originalBase;
+  let overwrote = false;
+
+  // A song with the same name is already in the folder. Ask what to do.
+  if (fs.existsSync(path.join(dir, `${base}.mp3`))) {
+    const answer = await askExists(title, `${base}.mp3`, options.onExists);
+    if (answer === 'cancel') return { cancelled: true, title };
+    if (answer === 'rename') base = uniqueBase(dir, base);
+    else overwrote = true;
+  }
+
   const m4aPath = path.join(dir, `${base}.m4a`);
   const mp3Path = path.join(dir, `${base}.mp3`);
   const mp4Path = path.join(dir, `${base}.mp4`);
   const coverPath = path.join(dir, `${base}.jpg`);
   const lyricsPath = path.join(dir, `${base}.txt`);
 
-  // Already saved as MP3?
-  if (wantMp3 && fs.existsSync(mp3Path)) {
-    const stat = await fsp.stat(mp3Path);
-    const coverData = await readAsDataUrl(coverPath);
-    // The MP4 copy can be added later if the user ticks the box now.
-    let mp4File = fs.existsSync(mp4Path) ? mp4Path : null;
-    let mp4Size = mp4File ? (await fsp.stat(mp4File)).size : null;
-    let mp4Warning = '';
-    if (makeMp4 && !mp4File) {
-      progress({ phase: 'Making the MP4 video', percent: 60 });
-      let cover = fs.existsSync(coverPath) ? coverPath : null;
-      if (!cover) {
-        const saved = await saveCover(clip.image_large_url || clip.image_url, coverPath);
-        cover = saved.cover;
-      }
-      try {
-        mp4Size = await convertToMp4(mp3Path, mp4Path, cover, {
-          title,
-          artist: clip.handle || '',
-        });
-        mp4File = mp4Path;
-      } catch (error) {
-        mp4Warning = `The MP4 copy failed. ${
-          error && error.message ? error.message : ''
-        }`.trim();
-      }
-    }
-    // Remove working files that an older version left behind.
-    await fsp.rm(m4aPath, { force: true });
-    await fsp.rm(coverPath, { force: true });
-    await fsp.rm(lyricsPath, { force: true });
-    return {
-      saved: false,
-      alreadyThere: true,
-      title,
-      file: mp3Path,
-      size: stat.size,
-      format: 'mp3',
-      coverData,
-      duration,
-      mp4File,
-      mp4Size,
-      warning: mp4Warning || undefined,
-    };
-  }
   if (!wantMp3 && fs.existsSync(m4aPath)) {
     const stat = await fsp.stat(m4aPath);
     return {
@@ -650,6 +805,23 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
       coverData: await readAsDataUrl(coverPath),
       duration,
     };
+  }
+
+  const customCover =
+    options.coverPath && fs.existsSync(options.coverPath) ? options.coverPath : null;
+  let customCoverFile = null;
+  if (customCover) {
+    progress({ phase: 'Making the cover', percent: 12 });
+    customCoverFile = path.join(dir, `${base}.cover.jpg`);
+    try {
+      await renderCoverWithTitle(customCover, title, customCoverFile);
+    } catch (error) {
+      throw new Error(
+        `The cover image could not be used. ${
+          error && error.message ? error.message : ''
+        }`.trim()
+      );
+    }
   }
 
   let audioSize = null;
@@ -666,7 +838,10 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
 
   let cover = null;
   let coverData = null;
-  if (fs.existsSync(coverPath)) {
+  if (customCoverFile) {
+    cover = customCoverFile;
+    coverData = await readAsDataUrl(customCoverFile);
+  } else if (fs.existsSync(coverPath)) {
     cover = coverPath;
     coverData = await readAsDataUrl(coverPath);
   } else {
@@ -686,6 +861,11 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
   }
 
   if (!wantMp3) {
+    if (customCoverFile) {
+      await fsp.rm(coverPath, { force: true }).catch(() => {});
+      await fsp.rename(customCoverFile, coverPath).catch(() => {});
+      if (fs.existsSync(coverPath)) cover = coverPath;
+    }
     progress({ phase: 'Done', percent: 100 });
     return {
       saved: true,
@@ -730,6 +910,7 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
     await fsp.rm(m4aPath, { force: true });
     await fsp.rm(coverPath, { force: true });
     await fsp.rm(lyricsPath, { force: true });
+    if (customCoverFile) await fsp.rm(customCoverFile, { force: true });
     progress({ phase: 'Done', percent: 100 });
     return {
       saved: true,
@@ -743,10 +924,17 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
       duration,
       mp4File,
       mp4Size,
+      renamed: base !== originalBase,
+      overwrote,
       warning: mp4Warning || undefined,
     };
   } catch (error) {
     // Keep the M4A when the conversion does not work.
+    if (customCoverFile) {
+      await fsp.rm(coverPath, { force: true }).catch(() => {});
+      await fsp.rename(customCoverFile, coverPath).catch(() => {});
+      if (fs.existsSync(coverPath)) cover = coverPath;
+    }
     progress({ phase: 'Done', percent: 100 });
     return {
       saved: true,
@@ -842,8 +1030,12 @@ ipcMain.handle('download', async (event, payload) => {
   };
   const link = typeof payload === 'string' ? payload : payload && payload.link;
   const mp4 = typeof payload === 'object' && payload !== null && Boolean(payload.mp4);
+  const coverPath =
+    typeof payload === 'object' && payload !== null && typeof payload.coverPath === 'string'
+      ? payload.coverPath
+      : null;
   try {
-    return await downloadTrack(link, send, 'mp3', { mp4 });
+    return await downloadTrack(link, send, 'mp3', { mp4, coverPath });
   } catch (error) {
     return { error: error && error.message ? error.message : 'Something went wrong.' };
   }
@@ -852,6 +1044,20 @@ ipcMain.handle('download', async (event, payload) => {
 ipcMain.handle('library', () => listLibrary());
 
 ipcMain.handle('clipboard:read', () => clipboard.readText());
+
+ipcMain.handle('cover:choose', async (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  const result = await dialog.showOpenDialog(win, {
+    title: 'Choose a cover image',
+    properties: ['openFile'],
+    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp'] }],
+  });
+  if (result.canceled || !result.filePaths[0]) return null;
+  const file = result.filePaths[0];
+  const dataUrl = await readImageAsDataUrl(file);
+  if (!dataUrl) return { error: 'I could not read that image.' };
+  return { path: file, dataUrl };
+});
 
 ipcMain.handle('settings:get', () => settingsInfo());
 
@@ -894,13 +1100,31 @@ if (checkAt !== -1) {
   app.whenReady().then(async () => {
     loadSettings();
     const lines = [];
+    const flag = (name) => {
+      const prefix = `${name}=`;
+      const joined = argv.find((arg) => arg.startsWith(prefix));
+      if (joined) return joined.slice(prefix.length) || null;
+      const at = argv.indexOf(name);
+      if (at === -1) return null;
+      const value = argv[at + 1];
+      return value && !value.startsWith('--') ? value : null;
+    };
     try {
       const mp4 = argv.includes('--mp4');
+      const coverPath = process.env.SUNODL_COVER || flag('--cover');
+      const existAnswer = process.env.SUNODL_ON_EXISTS || flag('--on-exists') || 'cancel';
       const result = await downloadTrack(
         target,
         (update) => lines.push(`${update.percent}% ${update.phase}`),
         'mp3',
-        { mp4 }
+        {
+          mp4,
+          coverPath,
+          onExists: async ({ file }) => {
+            lines.push(`File exists: ${file}. Answer: ${existAnswer}`);
+            return existAnswer;
+          },
+        }
       );
       lines.push(JSON.stringify({ ok: true, ...result }, null, 2));
     } catch (error) {
