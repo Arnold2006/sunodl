@@ -59,7 +59,9 @@ Insmelo pages hold the song data for their own player, and the audio is a plain 
 
 ### Cover image
 
-**Choose cover image** opens a file picker for JPG, PNG, WebP or BMP files. The picture is cropped to a square, scaled to 720×720, and the song title is drawn on it as an overlay. The app uses this cover in the MP3 tags and as the still picture in the MP4 video. The choice is not saved; press **Clear** or restart the app to use the song cover again.
+**Choose cover image** opens a file picker for JPG, PNG, WebP or BMP files. The picture is cropped to a square, scaled to 720×720, and the song title is drawn on it as an overlay in warm cream. The app uses this cover in the MP3 tags and as the still picture in the MP4 video. The choice is not saved; press **Clear** or restart the app to use the song cover again.
+
+The title font is **Rye**, a vintage blues and western poster style. It travels inside the app (`assets/fonts/Rye-Regular.ttf`, with its SIL Open Font License in `OFL.txt`). If the font file is missing, the app falls back to Segoe UI Bold.
 
 ## Notes
 
@@ -142,6 +144,7 @@ $env:SUNODL_ON_EXISTS = "rename"
 - `src/preload.js` — the safe bridge between the page and the download code.
 - `src/ui.html` — the window contents and the format choice.
 - `bin/ffmpeg.exe` — the bundled MP3 encoder.
+- `assets/fonts/` — the Rye title font and its licence.
 - `package.json` — the single-file build.
 - `build.sh` — the plain folder build.
 

@@ -126,7 +126,16 @@ function runProcess(command, args, options = {}) {
   });
 }
 
+// The bundled Rye font gives the cover title a vintage blues poster look.
 function fontFile() {
+  const bundled = [];
+  if (process.resourcesPath) {
+    bundled.push(path.join(process.resourcesPath, 'fonts', 'Rye-Regular.ttf'));
+  }
+  bundled.push(path.join(__dirname, '..', 'assets', 'fonts', 'Rye-Regular.ttf'));
+  for (const file of bundled) {
+    if (fs.existsSync(file)) return file;
+  }
   const winDir = process.env.WINDIR || process.env.SystemRoot || 'C:\\Windows';
   for (const name of ['segoeuib.ttf', 'arialbd.ttf', 'segoeui.ttf', 'arial.ttf']) {
     const candidate = path.join(winDir, 'Fonts', name);
@@ -188,7 +197,7 @@ async function renderCoverWithTitle(inputPath, title, outPath) {
     const fontSize = lines.length === 1 ? 46 : lines.length === 2 ? 38 : 32;
     const fontEsc = font.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
     filters.push(
-      `drawtext=textfile='${textName}':expansion=none:fontfile='${fontEsc}':fontcolor=white:fontsize=${fontSize}:line_spacing=10:borderw=3:bordercolor=black@0.65:box=1:boxcolor=black@0.5:boxborderw=22:x=(w-text_w)/2:y=h-text_h-36`
+      `drawtext=textfile='${textName}':expansion=none:fontfile='${fontEsc}':fontcolor=0xF3D98B:fontsize=${fontSize}:line_spacing=10:borderw=3:bordercolor=black@0.75:box=1:boxcolor=black@0.55:boxborderw=22:x=(w-text_w)/2:y=h-text_h-36`
     );
   }
   const args = [
