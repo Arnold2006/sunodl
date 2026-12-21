@@ -178,15 +178,16 @@ function wrapTitle(title, maxChars = 22, maxLines = 3) {
   return lines;
 }
 
-// Make a 720x720 cover from the chosen picture, with the song title on it.
-async function renderCoverWithTitle(inputPath, title, outPath) {
+// Make a 720x720 cover from the chosen picture. The song title is drawn on
+// it only when withTitle is true.
+async function renderCover(inputPath, title, outPath, withTitle = true) {
   const ffmpeg = ffmpegPath();
   if (!ffmpeg) throw new Error('The bundled ffmpeg is missing.');
 
   const tempDir = app.getPath('temp');
   const textName = `sunodl-title-${crypto.randomUUID()}.txt`;
   const textFile = path.join(tempDir, textName);
-  const lines = wrapTitle(title);
+  const lines = withTitle ? wrapTitle(title) : [];
   const filters = [
     'scale=720:720:force_original_aspect_ratio=increase',
     'crop=720:720',
@@ -597,6 +598,7 @@ function parseInsmeloRecord(html) {
 // and cover come from the song page.
 async function downloadInsmelo(input, progress, options) {
   const makeMp4 = Boolean(options && options.mp4);
+  const withTitle = Boolean(options && options.withTitle);
   const pageUrl = new URL(String(input).trim());
   pageUrl.protocol = 'https:';
 
@@ -652,7 +654,7 @@ async function downloadInsmelo(input, progress, options) {
     progress({ phase: 'Making the cover', percent: 8 });
     customCoverFile = path.join(dir, `${base}.cover.jpg`);
     try {
-      await renderCoverWithTitle(customCover, title, customCoverFile);
+      await renderCover(customCover, title, customCoverFile, withTitle);
     } catch (error) {
       throw new Error(
         `The cover image could not be used. ${
@@ -760,10 +762,12 @@ async function downloadInsmelo(input, progress, options) {
 async function downloadTrack(input, progress = () => {}, format = 'mp3', options = {}) {
   const wantMp3 = format === 'mp3';
   const makeMp4 = Boolean(options.mp4);
+  const coverText = options.coverText !== false;
   if (isInsmeloLink(input)) {
     return downloadInsmelo(input, progress, {
       mp4: makeMp4,
       coverPath: options.coverPath,
+      withTitle: coverText,
       onExists: options.onExists,
     });
   }
@@ -823,7 +827,7 @@ async function downloadTrack(input, progress = () => {}, format = 'mp3', options
     progress({ phase: 'Making the cover', percent: 12 });
     customCoverFile = path.join(dir, `${base}.cover.jpg`);
     try {
-      await renderCoverWithTitle(customCover, title, customCoverFile);
+      await renderCover(customCover, title, customCoverFile, coverText);
     } catch (error) {
       throw new Error(
         `The cover image could not be used. ${
@@ -1043,8 +1047,10 @@ ipcMain.handle('download', async (event, payload) => {
     typeof payload === 'object' && payload !== null && typeof payload.coverPath === 'string'
       ? payload.coverPath
       : null;
+  const coverText =
+    typeof payload === 'object' && payload !== null ? payload.coverText : undefined;
   try {
-    return await downloadTrack(link, send, 'mp3', { mp4, coverPath });
+    return await downloadTrack(link, send, 'mp3', { mp4, coverPath, coverText });
   } catch (error) {
     return { error: error && error.message ? error.message : 'Something went wrong.' };
   }
@@ -1121,6 +1127,9 @@ if (checkAt !== -1) {
     try {
       const mp4 = argv.includes('--mp4');
       const coverPath = process.env.SUNODL_COVER || flag('--cover');
+      const coverText = !['0', 'false', 'no'].includes(
+        String(process.env.SUNODL_COVER_TEXT || '').trim().toLowerCase()
+      );
       const existAnswer = process.env.SUNODL_ON_EXISTS || flag('--on-exists') || 'cancel';
       const result = await downloadTrack(
         target,
@@ -1129,6 +1138,7 @@ if (checkAt !== -1) {
         {
           mp4,
           coverPath,
+          coverText,
           onExists: async ({ file }) => {
             lines.push(`File exists: ${file}. Answer: ${existAnswer}`);
             return existAnswer;

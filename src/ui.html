@@ -80,6 +80,7 @@
       .cover-row .label { font-size: 13px; font-weight: 600; }
       .cover-row .name { color: var(--muted); font-size: 12.5px; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .cover-row .actions { display: flex; gap: 8px; flex: none; }
+      .cover-text { margin-top: 8px; padding: 0 2px; }
       button {
         font: inherit;
         font-weight: 600;
@@ -188,6 +189,11 @@
         </div>
       </div>
 
+      <label class="check cover-text" id="coverTextRow" style="display: none">
+        <input type="checkbox" id="coverText" checked />
+        Add the song title to the cover
+      </label>
+
       <div class="status" id="status">
         <div class="label"><span id="phase">Starting</span><span id="pct">0%</span></div>
         <div class="track"><div class="fill" id="fill"></div></div>
@@ -232,7 +238,7 @@
       <footer>
         Every song is saved as MP3 in the folder set in Settings.
         If a song is already there, the app asks before it replaces the file.
-        Choose a cover image to put your own picture on the song, with the title on it.
+        Choose a cover image to put your own picture on the song. You can add the song title to it.
         Tick the box to also get an MP4 video for Facebook.
         If the MP3 step fails, the M4A file stays. Use this for songs you own or may keep.
       </footer>
@@ -282,12 +288,14 @@
           $('#coverName').textContent = choice.path.split(/[\\/]/).pop();
           $('#coverName').title = choice.path;
           $('#clearCover').style.display = '';
+          $('#coverTextRow').style.display = '';
         } else {
           preview.removeAttribute('src');
           preview.style.display = 'none';
           $('#coverName').textContent = 'No cover image chosen. The song cover is used.';
           $('#coverName').removeAttribute('title');
           $('#clearCover').style.display = 'none';
+          $('#coverTextRow').style.display = 'none';
         }
       }
 
@@ -349,6 +357,7 @@
           link,
           mp4: $('#mp4').checked,
           coverPath: coverChoice ? coverChoice.path : null,
+          coverText: $('#coverText').checked,
         });
 
         busy = false;

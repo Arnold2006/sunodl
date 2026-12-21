@@ -18,7 +18,7 @@ No account and no login are needed.
 
 Tick **Also save an MP4 video for Facebook** before you press **Download** to get a video copy too.
 
-Press **Choose cover image** before **Download** to use your own picture instead of the song cover. The app makes a 720×720 cover from the picture and puts the song title on it at the bottom. This cover goes into the MP3 and into the MP4 video. Press **Clear** to use the song cover again.
+Press **Choose cover image** before **Download** to use your own picture instead of the song cover. The app makes a 720×720 cover from the picture. Tick **Add the song title to the cover** to put the song title on it at the bottom; untick it to use the picture as it is. This cover goes into the MP3 and into the MP4 video. Press **Clear** to use the song cover again.
 
 The file is one 120 MB `.exe`. It needs no install. It adds no registry entries. When you close it, it removes the temp folder it made.
 
@@ -59,7 +59,7 @@ Insmelo pages hold the song data for their own player, and the audio is a plain 
 
 ### Cover image
 
-**Choose cover image** opens a file picker for JPG, PNG, WebP or BMP files. The picture is cropped to a square, scaled to 720×720, and the song title is drawn on it as an overlay in warm cream. Every line of a long title is centred on the cover. The app uses this cover in the MP3 tags and as the still picture in the MP4 video. The choice is not saved; press **Clear** or restart the app to use the song cover again.
+**Choose cover image** opens a file picker for JPG, PNG, WebP or BMP files. The picture is cropped to a square and scaled to 720×720. Tick **Add the song title to the cover** (the default) to draw the song title on the picture as an overlay in warm cream. Every line of a long title is centred on the cover. Untick it to use the picture with no text. The app uses this cover in the MP3 tags and as the still picture in the MP4 video. The choice is not saved; press **Clear** or restart the app to use the song cover again.
 
 The title font is **Rye**, a vintage blues and western poster style. It travels inside the app (`assets/fonts/Rye-Regular.ttf`, with its SIL Open Font License in `OFL.txt`). If the font file is missing, the app falls back to Segoe UI Bold.
 
@@ -131,7 +131,7 @@ dist\SunoDL.exe --selftest "https://suno.com/s/XXXX"
 
 It prints the result and writes the same text to `%TEMP%\sunodl-selftest.log`.
 
-Two more options use environment variables. `SUNODL_COVER=<image path>` uses your own cover image. `SUNODL_ON_EXISTS=overwrite|rename|cancel` answers the "file exists" question without a dialog; the default is `cancel`. For example, in PowerShell:
+More options use environment variables. `SUNODL_COVER=<image path>` uses your own cover image. `SUNODL_COVER_TEXT=0` keeps the title text off that cover. `SUNODL_ON_EXISTS=overwrite|rename|cancel` answers the "file exists" question without a dialog; the default is `cancel`. For example, in PowerShell:
 
 ```powershell
 $env:SUNODL_ON_EXISTS = "rename"
